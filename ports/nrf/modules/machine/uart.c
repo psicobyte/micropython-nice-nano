@@ -51,10 +51,15 @@
 #define UART_MAX_TX_CHUNK (255)
 #endif
 
+// Size of the RX ring buffer (one byte is always kept free).
+#ifndef MICROPY_HW_UART_RX_BUF_SIZE
+#define MICROPY_HW_UART_RX_BUF_SIZE (64)
+#endif
+
 typedef struct _machine_uart_buf_t {
     uint8_t tx_buf[1];
     uint8_t rx_buf[1];
-    uint8_t rx_ringbuf_array[64];
+    uint8_t rx_ringbuf_array[MICROPY_HW_UART_RX_BUF_SIZE];
     volatile ringbuf_t rx_ringbuf;
 } machine_uart_buf_t;
 
