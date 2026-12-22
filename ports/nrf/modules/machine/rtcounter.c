@@ -159,6 +159,13 @@ static mp_obj_t machine_rtc_make_new(const mp_obj_type_t *type, size_t n_args, s
 
     int rtc_id = rtc_find(args[ARG_id].u_obj);
 
+    #if BLUETOOTH_SD
+    if (rtc_id == 0) {
+        // The SoftDevice owns RTC0; touching it resets the chip.
+        mp_raise_ValueError(MP_ERROR_TEXT("RTC0 reserved by Bluetooth LE stack"));
+    }
+    #endif
+
     #if MICROPY_PY_TIME_TICKS
     if (rtc_id == 1) {
         // time module uses RTC1, prevent using it
