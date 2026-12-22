@@ -66,7 +66,14 @@ static uint8_t pin_gpiote_ch[NUM_OF_PINS];
 #define PIN_GPIOTE_CH_NONE UINT8_MAX
 
 static void pin_gpiote_release(nrfx_gpiote_pin_t pin) {
+    // nrfx_gpiote_pin_uninit() resets the pin to its default (disconnected)
+    // state; keep the pin's GPIO configuration so it still works as a plain
+    // input/output after its IRQ is removed.
+    uint32_t pin_idx = pin;
+    NRF_GPIO_Type *port = nrf_gpio_pin_port_decode(&pin_idx);
+    uint32_t cnf = port->PIN_CNF[pin_idx] & ~GPIO_PIN_CNF_SENSE_Msk;
     nrfx_gpiote_pin_uninit(&gpiote_inst, pin);
+    port->PIN_CNF[pin_idx] = cnf;
     if (pin_gpiote_ch[pin] != PIN_GPIOTE_CH_NONE) {
         nrfx_gpiote_channel_free(&gpiote_inst, pin_gpiote_ch[pin]);
         pin_gpiote_ch[pin] = PIN_GPIOTE_CH_NONE;
@@ -97,8 +104,12 @@ static mp_uint_t machine_pin_irq_trigger_set(nrfx_gpiote_pin_t pin, mp_uint_t ne
             .handler = pin_common_irq_handler,
             .p_context = NULL,
         };
+        // A pull config must be given, otherwise nrfx does not mark the pin as
+        // in use and nrfx_gpiote_pin_uninit() later refuses to release it
+        // (the GPIOTE channel then keeps control of the pin).
+        nrf_gpio_pin_pull_t pull = nrf_gpio_pin_pull_get(pin);
         nrfx_gpiote_input_pin_config_t input_config = {
-            .p_pull_config = NULL,
+            .p_pull_config = &pull,
             .p_trigger_config = &trigger_config,
             .p_handler_config = &handler_config,
         };
