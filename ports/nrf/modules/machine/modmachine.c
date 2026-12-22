@@ -175,7 +175,12 @@ static mp_obj_t machine_info(mp_uint_t n_args, const mp_obj_t *args) {
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(machine_info_obj, 0, 1, machine_info);
 
 static mp_obj_t mp_machine_unique_id(void) {
+    #if defined(NRF52_SERIES) || defined(NRF51)
+    uint32_t id[2] = { NRF_FICR->DEVICEID[0], NRF_FICR->DEVICEID[1] };
+    return mp_obj_new_bytes((const byte *)id, sizeof(id));
+    #else
     return mp_const_empty_bytes;
+    #endif
 }
 
 // Resets the board in a manner similar to pushing the external RESET button.
@@ -206,7 +211,11 @@ static mp_int_t mp_machine_reset_cause(void) {
 }
 
 static mp_obj_t mp_machine_get_freq(void) {
+    #if defined(NRF52_SERIES)
+    return MP_OBJ_NEW_SMALL_INT(64000000);
+    #else
     mp_raise_NotImplementedError(NULL);
+    #endif
 }
 
 static void mp_machine_set_freq(size_t n_args, const mp_obj_t *args) {
