@@ -30,6 +30,7 @@
 #include "rtcounter.h"
 #include "nrfx_rtc.h"
 #include "nrf_clock.h"
+#include "shared/runtime/mpirq.h"
 
 #if MICROPY_PY_MACHINE_RTCOUNTER
 
@@ -83,7 +84,12 @@ static void interrupt_handler(size_t instance_id) {
     const machine_rtc_obj_t *self = &machine_rtc_obj[instance_id];
     machine_rtc_config_t *config = self->config;
     if (config->callback != NULL) {
-        mp_call_function_1((mp_obj_t)config->callback, (mp_obj_t)self);
+        // Run the callback protected (see timer.c).
+        if (mp_irq_dispatch((mp_obj_t)config->callback, MP_OBJ_FROM_PTR(self), true) < 0) {
+            config->callback = NULL;
+            nrfx_rtc_cc_disable(self->p_rtc, 0);
+            return;
+        }
     }
     if (config->period == 0) {
         nrfx_rtc_cc_disable(self->p_rtc, 0);
@@ -166,7 +172,7 @@ static mp_obj_t machine_rtc_make_new(const mp_obj_type_t *type, size_t n_args, s
 
     if (args[ARG_callback].u_obj == mp_const_none) {
         config->callback = NULL;
-    } else if (mp_obj_is_fun(args[ARG_callback].u_obj)) {
+    } else if (mp_obj_is_callable(args[ARG_callback].u_obj)) {
         config->callback = args[ARG_callback].u_obj;
     } else {
         mp_raise_ValueError(MP_ERROR_TEXT("callback must be a function"));

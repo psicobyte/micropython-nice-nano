@@ -28,6 +28,7 @@
 #include "extmod/modmachine.h"
 #include "timer.h"
 #include "nrfx_timer.h"
+#include "shared/runtime/mpirq.h"
 
 #if MICROPY_PY_MACHINE_TIMER_NRF
 
@@ -89,7 +90,12 @@ static void timer_event_handler(nrf_timer_event_t event_type, void *p_context) {
     machine_timer_obj_t *self = p_context;
     mp_obj_t callback = machine_timer_callbacks[self->p_instance.instance_id];
     if (callback != NULL) {
-        mp_call_function_1(callback, self);
+        // Run the callback protected: an uncaught exception must not unwind
+        // out of the interrupt handler (that leaves the CPU in handler mode).
+        if (mp_irq_dispatch(callback, MP_OBJ_FROM_PTR(self), true) < 0) {
+            machine_timer_callbacks[self->p_instance.instance_id] = NULL;
+            nrfx_timer_disable(&self->p_instance);
+        }
     }
 }
 
@@ -126,7 +132,7 @@ static mp_obj_t machine_timer_make_new(const mp_obj_type_t *type, size_t n_args,
 
     machine_timer_obj_t *self = (machine_timer_obj_t *)&machine_timer_obj[timer_id];
 
-    if (mp_obj_is_fun(args[ARG_callback].u_obj)) {
+    if (mp_obj_is_callable(args[ARG_callback].u_obj)) {
         machine_timer_callbacks[timer_id] = args[ARG_callback].u_obj;
     } else if (args[ARG_callback].u_obj == mp_const_none) {
         machine_timer_callbacks[timer_id] = NULL;
