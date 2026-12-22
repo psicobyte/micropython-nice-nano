@@ -99,7 +99,10 @@ static mp_obj_t machine_temp_read(mp_uint_t n_args, const mp_obj_t *args) {
     }
     #endif // BLUETOOTH_SD
 
-    return MP_OBJ_NEW_SMALL_INT(temp_read());
+    // nrfx_temp_calculate() returns 0.01 C units; return whole degrees so the
+    // result matches the SoftDevice path above.
+    int32_t centi = temp_read();
+    return MP_OBJ_NEW_SMALL_INT((centi + (centi >= 0 ? 50 : -50)) / 100);
 }
 
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mp_machine_temp_read_obj, 0, 1, machine_temp_read);
