@@ -78,6 +78,21 @@ void MICROPY_WRAP_TUD_CDC_RX_CB(tud_cdc_rx_cb)(uint8_t itf) {
     // in case the ringbuffer is full, mark the CDC interface that need attention later on for polling
     cdc_itf_pending &= ~(1 << itf);
     for (uint32_t bytes_avail = tud_cdc_n_available(itf); bytes_avail > 0; --bytes_avail) {
+        #if MICROPY_KBD_EXCEPTION && MICROPY_HW_USB_CDC_DRAIN_WHEN_FULL
+        // Always drain the USB FIFO so the OUT endpoint never stalls and the
+        // interrupt char is always seen, even if a running program never reads
+        // stdin. If the ring buffer is full, other bytes are dropped (like a
+        // UART overrun). Raw-paste flow control never overflows the buffer.
+        int data_char = tud_cdc_read_char();
+        if (data_char == mp_interrupt_char) {
+            // Clear the ring buffer
+            stdin_ringbuf.iget = stdin_ringbuf.iput = 0;
+            // and stop
+            mp_sched_keyboard_interrupt();
+        } else if (ringbuf_free(&stdin_ringbuf)) {
+            ringbuf_put(&stdin_ringbuf, data_char);
+        }
+        #else
         if (ringbuf_free(&stdin_ringbuf)) {
             int data_char = tud_cdc_read_char();
             #if MICROPY_KBD_EXCEPTION
@@ -96,6 +111,7 @@ void MICROPY_WRAP_TUD_CDC_RX_CB(tud_cdc_rx_cb)(uint8_t itf) {
             cdc_itf_pending |= (1 << itf);
             return;
         }
+        #endif
     }
 }
 
